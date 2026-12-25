@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 import { MockLanguageModelV4 } from 'ai/test';
 import { MODEL_TOOLS, filterModelTools } from '../src/charter-agent.ts';
-import { CHARTER_MCP, charterMcpEnv, main } from '../src/rent-home.ts';
+import { CHARTER_MCP, charterMcpEnv, main, txStatus } from '../src/rent-home.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -329,4 +329,31 @@ test('usage errors exit 2 before charter-mcp starts', async () => {
   const priv = await run({ argv: ['--ssh-public-key-file', join(ROOT, 'package.json')] });
   assert.equal(priv.code, 2);
   assert.match(priv.err, /must be a \.pub file/);
+});
+
+test('an endless RPC answer is stopped at 1 MiB instead of being buffered whole', async () => {
+  let pulled = 0;
+  let cancelled = false;
+  const endless = new ReadableStream({
+    type: 'bytes',
+    pull(controller) {
+      const view = controller.byobRequest?.view;
+      if (view) {
+        pulled += view.byteLength;
+        new Uint8Array(view.buffer, view.byteOffset, view.byteLength).fill(0x20);
+        controller.byobRequest.respond(view.byteLength);
+      } else {
+        pulled += 64 * 1024;
+        controller.enqueue(new Uint8Array(64 * 1024).fill(0x20));
+      }
+    },
+    cancel() { cancelled = true; },
+  } as UnderlyingByteSource);
+  const status = await txStatus('https://rpc.example', '0xabc', (async () => new Response(endless)) as unknown as typeof fetch);
+  assert.equal(status, null);
+  assert.ok(cancelled, 'the reader is cancelled once the cap is crossed');
+  assert.ok(pulled <= 1024 * 1024 + 64 * 1024, `pulled ${pulled} bytes`);
+  const ok = await txStatus('https://rpc.example', '0xabc', (async () =>
+    new Response(JSON.stringify({ result: { status: '0x1' } }))) as unknown as typeof fetch);
+  assert.equal(ok, '0x1');
 });

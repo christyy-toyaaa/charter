@@ -104,6 +104,42 @@ export interface MainDeps {
   fetch?: typeof fetch;
 }
 
+/** The most of an RPC answer read: a transaction receipt is small JSON, never megabytes. */
+const MAX_RPC_BYTES = 1024 * 1024;
+
+/** `res`'s text up to the cap, read a chunk at a time instead of buffered whole; null past it. */
+async function cappedText(res: Response): Promise<string | null> {
+  const declared = res.headers.get('content-length');
+  const encoding = (res.headers.get('content-encoding') ?? 'identity').trim().toLowerCase();
+  if (declared !== null && encoding === 'identity' && /^\d+$/.test(declared.trim()) && Number(declared) > MAX_RPC_BYTES) {
+    await res.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  if (res.body === null) return null;
+  const reader = res.body.getReader({ mode: 'byob' });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const want = Math.min(64 * 1024, MAX_RPC_BYTES - size + 1);
+      const { done, value } = await reader.read(new Uint8Array(want));
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RPC_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value.slice());
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) { joined.set(chunk, at); at += chunk.byteLength; }
+  return new TextDecoder().decode(joined);
+}
+
 /** eth_getTransactionReceipt over a public Base RPC (a free read): the receipt's status, e.g. 0x1. */
 export async function txStatus(rpc: string, tx: string, doFetch: typeof fetch = fetch): Promise<string | null> {
   try {
@@ -112,7 +148,9 @@ export async function txStatus(rpc: string, tx: string, doFetch: typeof fetch = 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [tx] }),
     });
-    const body = (await res.json()) as { result?: { status?: unknown } | null };
+    const text = await cappedText(res);
+    if (text === null) return null;
+    const body = JSON.parse(text) as { result?: { status?: unknown } | null };
     return typeof body.result?.status === 'string' ? body.result.status : null;
   } catch {
     return null;
