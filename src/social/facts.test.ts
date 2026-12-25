@@ -223,6 +223,23 @@ test('fetchOffers throws on a non-ok response', async () => {
   await assert.rejects(fetchOffers('https://door.example', fetchFn));
 });
 
+test('fetchOffers leaves out an offer whose price or interval the fact sheet cannot state', async () => {
+  // priceText reads tickPrice and intervalSeconds with BigInt: a fractional price, an empty or
+  // negative one, and a fractional or zero interval each used to pass this parse and then crash
+  // buildFactSheet, so one such host took down every post that lists offers.
+  const rows = [
+    { offerId: 'frac-price', tickPrice: '1.5', intervalSeconds: 3600 },
+    { offerId: 'empty-price', tickPrice: '', intervalSeconds: 3600 },
+    { offerId: 'neg-price', tickPrice: '-5', intervalSeconds: 3600 },
+    { offerId: 'frac-interval', tickPrice: '7000', intervalSeconds: 3600.5 },
+    { offerId: 'zero-interval', tickPrice: '7000', intervalSeconds: 0 },
+    { offerId: 'ok', tickPrice: '7000', intervalSeconds: 3600, home: { diskGiB: 10, slots: 2, free: 1, root: false } },
+  ];
+  const fetchFn = (async () => new Response(JSON.stringify(rows), { status: 200 })) as unknown as typeof fetch;
+  const out = await fetchOffers('https://door.example', fetchFn);
+  assert.deepEqual(out.map((o) => o.offerId), ['ok']);
+});
+
 test('a 600 s lease: totals and event facts state whole hours paid, not ticks', () => {
   const s = src({
     leases: [

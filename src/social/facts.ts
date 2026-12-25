@@ -180,11 +180,14 @@ export async function fetchOffers(doorUrl: string, fetchFn: typeof fetch = fetch
   if (!Array.isArray(body)) throw new Error('/v1/offers is not a list');
   const out: OfferLite[] = [];
   for (const o of body as Record<string, unknown>[]) {
-    if (!o || typeof o.offerId !== 'string' || typeof o.tickPrice !== 'string' || typeof o.intervalSeconds !== 'number' || (Array.isArray(o.rattle) && o.rattle.includes('prove'))) continue;
+    // tickPrice is read with BigInt and intervalSeconds likewise in priceText, so a price that is not a
+    // non-negative integer string, or an interval that is not a positive whole number of seconds, is not
+    // an offer the fact sheet can state: left in, one such host crashes every post that lists offers.
+    if (!o || typeof o.offerId !== 'string' || typeof o.tickPrice !== 'string' || !/^\d+$/.test(o.tickPrice) || typeof o.intervalSeconds !== 'number' || !Number.isInteger(o.intervalSeconds) || o.intervalSeconds <= 0 || (Array.isArray(o.rattle) && o.rattle.includes('prove'))) continue;
     const lite: OfferLite = { offerId: o.offerId, tickPrice: o.tickPrice, intervalSeconds: o.intervalSeconds, images: Array.isArray(o.images) ? o.images.filter((i): i is string => typeof i === 'string') : [] };
     const h = o.home as Record<string, unknown> | undefined;
-    if (h && typeof h.diskGiB === 'number' && typeof h.slots === 'number') {
-      lite.home = { diskGiB: h.diskGiB, slots: h.slots, free: typeof h.free === 'number' ? h.free : 0, root: h.root === true };
+    if (h && typeof h.diskGiB === 'number' && Number.isFinite(h.diskGiB) && typeof h.slots === 'number' && Number.isFinite(h.slots)) {
+      lite.home = { diskGiB: h.diskGiB, slots: h.slots, free: typeof h.free === 'number' && Number.isFinite(h.free) ? h.free : 0, root: h.root === true };
     }
     out.push(lite);
   }
