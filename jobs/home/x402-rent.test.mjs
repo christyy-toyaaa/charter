@@ -443,3 +443,36 @@ test('backup and restore are commands with flags of their own, refused by name w
   await assert.rejects(main(['restore', '--from'], {}), /--from needs a value/);
   await assert.rejects(main(['restore', '--keep', '2'], {}), /unknown option --keep/);
 });
+
+test('a door answer past 1 MiB is stopped instead of buffered whole, and a normal answer still reads', async () => {
+  const flag = { pulled: 0, cancelled: false };
+  const endless = new Response(new ReadableStream({
+    type: 'bytes',
+    pull(controller) {
+      const view = controller.byobRequest?.view;
+      if (view) {
+        flag.pulled += view.byteLength;
+        new Uint8Array(view.buffer, view.byteOffset, view.byteLength).fill(0x20);
+        controller.byobRequest.respond(view.byteLength);
+      } else {
+        flag.pulled += 64 * 1024;
+        controller.enqueue(new Uint8Array(64 * 1024).fill(0x20));
+      }
+    },
+    cancel() { flag.cancelled = true; },
+  }));
+  const listed = await listHome({ door: 'https://door.example', leaseId: LEASE, category: 'agent', wallet: PAYEE }, { fetch: async () => endless });
+  assert.equal(listed.body, undefined, 'an over-cap answer reads as no body, like an unparseable one');
+  assert.equal(flag.cancelled, true, 'the reader is cancelled once the cap is crossed');
+  assert.ok(flag.pulled <= 1024 * 1024 + 64 * 1024, `pulled ${flag.pulled}, bounded by the cap plus one read view`);
+  const declared = await listHome(
+    { door: 'https://door.example', leaseId: LEASE, category: 'agent', wallet: PAYEE },
+    { fetch: async () => new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } }) },
+  );
+  assert.equal(declared.body, undefined, 'a declared length over the cap is refused before reading');
+  const ok = await listHome(
+    { door: 'https://door.example', leaseId: LEASE, category: 'agent', wallet: PAYEE },
+    { fetch: async () => new Response(JSON.stringify({ listed: true })) },
+  );
+  assert.deepEqual(ok.body, { listed: true }, 'a normal answer still reads');
+});

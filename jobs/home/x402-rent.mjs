@@ -153,9 +153,56 @@ export async function declareReceipt({ door, leaseId, sha256, bytes, cid }, deps
 
 export const RESIDENT_CATEGORIES = ['inference', 'data', 'search', 'compute', 'agent', 'other'];
 
-async function bodyOrUndefined(res) {
+/** The most of a door or Pinata answer read: lease, receipt and pin answers are small JSON, never megabytes. */
+const MAX_ANSWER_BYTES = 1024 * 1024;
+
+/** `res`'s text up to the cap, read a chunk at a time instead of buffered whole; `over` past it, reader cancelled. */
+async function answerText(res) {
+  const cap = MAX_ANSWER_BYTES;
+  const declaredText = res.headers.get('content-length')?.trim() ?? '';
+  const declared = /^\d+$/.test(declaredText) ? BigInt(declaredText) : null;
+  const encoding = res.headers.get('content-encoding')?.trim().toLowerCase();
+  const identity = !encoding || encoding.split(',').every((part) => part.trim() === 'identity');
+  const cancel = async (r) => { await Promise.race([r?.cancel().catch(() => undefined), new Promise((s) => { setTimeout(s, 250); })]); };
+  if (identity && declared !== null && declared > BigInt(cap)) {
+    await cancel(res.body);
+    return { text: '', over: true };
+  }
+  if (!res.body) return { text: '', over: false };
+  // A BYOB reader bounds each read itself; a body without one would be
+  // pulled whole through a default reader, so it is refused unread.
+  let reader;
   try {
-    return JSON.parse(await res.text());
+    reader = res.body.getReader({ mode: 'byob' });
+  } catch {
+    await cancel(res.body);
+    return { text: '', over: false, unreadable: true };
+  }
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(new Uint8Array(Math.min(64 * 1024, cap - size + 1)));
+      if (done) break;
+      if (value.length === 0) continue;
+      if (size + value.length > cap) {
+        await cancel(reader);
+        return { text: '', over: true };
+      }
+      size += value.length;
+      chunks.push(Uint8Array.from(value));
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* already released */ }
+  }
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)), over: false };
+}
+
+async function bodyOrUndefined(res) {
+  const { text, over, unreadable } = await answerText(res);
+  if (over || unreadable) return undefined;
+  try {
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
@@ -178,7 +225,9 @@ export async function unlistHome({ door, leaseId }, deps) {
 }
 
 async function body(res) {
-  const text = await res.text();
+  const { text, over, unreadable } = await answerText(res);
+  if (over) return { error: 'answer over the 1 MiB cap' };
+  if (unreadable) return { error: 'answer could not be read within bounds' };
   try {
     return JSON.parse(text);
   } catch {
