@@ -795,7 +795,7 @@ test('sleepHome sends the door an absolute wake time and shows the lease asleep;
 
 test('sleepHome sends nothing for half a schedule, two wake times, or a time with no zone', async () => {
   const d = fake({});
-  for (const ask of [{ everyMinutes: 60 }, { wakeInMinutes: 5, everyMinutes: 60 }, { everyMinutes: 60, awakeMinutes: 5 }, { wakeInMinutes: 5, wakeAt: '2027-01-01T00:00:00Z' }, { wakeAt: '2027-01-01T00:00:00' }, { wakeAt: '2027-02-30T08:00:00Z' }, { wakeAt: 'soon' }, { wakeInMinutes: 1 }]) {
+  for (const ask of [{ everyMinutes: 60 }, { wakeInMinutes: 5, everyMinutes: 60 }, { everyMinutes: 60, awakeMinutes: 5 }, { wakeInMinutes: 5, wakeAt: '2027-01-01T00:00:00Z' }, { wakeAt: '2027-01-01T00:00:00' }, { wakeAt: '2027-02-30T08:00:00Z' }, { wakeAt: '2027-02-29T08:00:00Z' }, { wakeAt: '2027-04-31T08:00:00Z' }, { wakeAt: 'soon' }, { wakeInMinutes: 1 }]) {
     await assert.rejects(sleepHome(d, ID, ask), /nothing was changed/, JSON.stringify(ask));
   }
   await assert.rejects(sleepHome(d, '../x'), /32 lowercase hex/);
