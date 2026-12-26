@@ -83,10 +83,16 @@ export function maxCostMicro(b: RecurringBounty): bigint {
 export function parseRecurringStarts(raw: string | undefined): Map<RecurringId, number> {
   const on = new Map<RecurringId, number>();
   for (const entry of (raw ?? '').split(',').map((e) => e.trim()).filter((e) => e !== '')) {
-    const [id = '', iso = ''] = entry.split('@');
+    const [id = '', iso = '', extra] = entry.split('@');
     const b = RECURRING_BOUNTIES.find((x) => x.id === id);
-    const start = Date.parse(iso);
-    if (!b || on.has(b.id) || !Number.isFinite(start) || start % DAY_MS !== 0) {
+    // Date.parse alone rolls a day that does not exist (2027-02-30) into the next month, still at a
+    // UTC midnight, so the calendar day is checked as written: a mistyped start stops the door
+    // instead of quietly starting the first period days later.
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/.exec(iso);
+    const day = m ? new Date(Date.UTC(2000, Number(m[2]) - 1, Number(m[3]))) : undefined;
+    if (day && m) day.setUTCFullYear(Number(m[1]));
+    const start = m && day && day.getUTCFullYear() === Number(m[1]) && day.getUTCMonth() === Number(m[2]) - 1 && day.getUTCDate() === Number(m[3]) ? day.getTime() : NaN;
+    if (!b || extra !== undefined || on.has(b.id) || !Number.isFinite(start)) {
       throw new Error(`CHARTER_RECURRING_BOUNTIES must be <id>@<ISO time at 00:00 UTC>, comma separated, each of ${RECURRING_BOUNTIES.map((x) => x.id).join(', ')} at most once: ${JSON.stringify(entry)}`);
     }
     on.set(b.id, start);

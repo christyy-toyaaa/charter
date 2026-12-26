@@ -59,7 +59,7 @@ test('parseRecurringStarts: nothing set is nothing on; a bad entry stops the doo
   assert.equal(parseRecurringStarts('  ').size, 0);
   const m = parseRecurringStarts(' network-week@2027-01-04T00:00:00Z , weekly-fault@2027-01-11T00:00:00Z ');
   assert.deepEqual([...m], [['network-week', START], ['weekly-fault', START + 7 * DAY]]);
-  for (const bad of ['network-week', 'nope@2027-01-04T00:00:00Z', 'rent-cold@2027-01-04T00:00:00Z', 'network-week@soon', 'network-week@2027-01-04T05:00:00Z', 'network-week@2027-01-04T00:00:00Z,network-week@2027-01-11T00:00:00Z']) {
+  for (const bad of ['network-week', 'nope@2027-01-04T00:00:00Z', 'rent-cold@2027-01-04T00:00:00Z', 'network-week@soon', 'network-week@2027-01-04T05:00:00Z', 'network-week@2027-02-30T00:00:00Z', 'network-week@2027-02-29T00:00:00Z', 'network-week@2027-01-04T24:00:00Z', 'network-week@2027-01-04T00:00:00Z@junk', 'network-week@2027-01-04T00:00:00Z,network-week@2027-01-11T00:00:00Z']) {
     assert.throws(() => parseRecurringStarts(bad), /CHARTER_RECURRING_BOUNTIES/, bad);
   }
 });
