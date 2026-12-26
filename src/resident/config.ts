@@ -95,7 +95,11 @@ export function parseResidentConfig(env: NodeJS.ProcessEnv, readFile: (p: string
 
   const untilText = get('RESIDENT_PROACTIVE_UNTIL');
   const untilAt = /^\d{4}-\d{2}-\d{2}$/.test(untilText) ? Date.parse(`${untilText}T00:00:00Z`) : NaN;
-  if (untilText && !Number.isFinite(untilAt)) missing.push('RESIDENT_PROACTIVE_UNTIL must be a date like 2027-01-15');
+  // Date.parse rolls a day that does not exist (2027-02-31) into the next month; that would keep the
+  // resident posting unasked past the day the operator named, so only a date that reads back is taken.
+  if (untilText && (!Number.isFinite(untilAt) || new Date(untilAt).toISOString().slice(0, 10) !== untilText)) {
+    missing.push('RESIDENT_PROACTIVE_UNTIL must be a date like 2027-01-15');
+  }
 
   const operatorWallets = get('RESIDENT_OPERATOR_WALLETS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
   if (operatorWallets.some((w) => !ADDRESS.test(w))) missing.push('RESIDENT_OPERATOR_WALLETS must be 0x addresses, comma separated');
