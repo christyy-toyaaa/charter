@@ -468,6 +468,21 @@ async function sleepCall(d: Pick<Deps, 'post' | 'now'>, leaseId: string, what: '
   throw new Error(`${SLEEP_REFUSALS[code] ?? `the door refused the ${what} call`} (${code}). Nothing was changed.`);
 }
 
+/** An ISO time with its zone as epoch ms, or NaN. Date.parse alone rolls a day that does not exist
+ * (2027-02-30) into the next month, so the calendar day is checked first: a wake time typed for a
+ * day that is not there is refused, not quietly moved. A time with no zone would be read in this
+ * machine's own, so the zone is required. */
+function isoTime(v: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/.exec(v);
+  if (!m) return NaN;
+  const [y, mo, d, h, mi, s] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? '0'].map(Number);
+  const day = new Date(Date.UTC(2000, mo! - 1, d));
+  day.setUTCFullYear(y!);
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo! - 1 || day.getUTCDate() !== d) return NaN;
+  if (mi! > 59 || s! > 59 || h! > 24 || (h === 24 && (mi !== 0 || s !== 0 || /[1-9]/.test(m[7] ?? '')))) return NaN;
+  return Date.parse(v);
+}
+
 /** Puts a home to sleep, or changes a sleeping home's schedule. Free: the paid time left is stretched, nothing is paid. */
 export async function sleepHome(d: Pick<Deps, 'post' | 'now'>, leaseId: string, ask: SleepAsk = {}): Promise<LeaseView> {
   const { wakeInMinutes, wakeAt, everyMinutes, awakeMinutes } = ask;
@@ -477,8 +492,7 @@ export async function sleepHome(d: Pick<Deps, 'post' | 'now'>, leaseId: string, 
     if (!Number.isInteger(wakeInMinutes) || wakeInMinutes < 2) throw new Error('wakeInMinutes is a whole number, 2 or more; nothing was changed');
     at = d.now() + wakeInMinutes * 60_000;
   } else if (wakeAt !== undefined) {
-    // A time with no zone would be read in this machine's own.
-    at = /T.*(Z|[+-]\d\d:\d\d)$/.test(wakeAt) ? Date.parse(wakeAt) : NaN;
+    at = isoTime(wakeAt);
     if (!Number.isFinite(at)) throw new Error('wakeAt is an ISO time with its zone, such as 2027-01-31T08:00:00Z; nothing was changed');
   }
   if ((everyMinutes === undefined) !== (awakeMinutes === undefined)) throw new Error('a repeating wake needs everyMinutes and awakeMinutes together; nothing was changed');

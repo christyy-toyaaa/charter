@@ -960,7 +960,7 @@ test('sleep sends the schedule and prints when the home wakes; no key, and the l
 
 test('sleep sends nothing for a bad schedule or with no lease named', async () => {
   const door = sleepDoor({ status: 200, body: { lease: SLEEPING } });
-  for (const argv of [['sleep'], ['wake'], ['sleep', LEASE, 'x'], ['sleep', LEASE, '--wake-in', '8'], ['sleep', LEASE, '--wake-in', '1m'], ['sleep', LEASE, '--every', '1d', '--awake', '5m'], ['sleep', LEASE, '--wake-in', '1h', '--every', '1d'], ['sleep', LEASE, '--wake-in', '1h', '--every', '30m', '--awake', '5m'], ['sleep', LEASE, '--wake-in', '1h', '--wake-at', '2027-01-01T00:00:00Z'], ['sleep', LEASE, '--wake-at', '2027-01-01T00:00:00'], ['wake', LEASE, '--wake-in', '1h']]) {
+  for (const argv of [['sleep'], ['wake'], ['sleep', LEASE, 'x'], ['sleep', LEASE, '--wake-in', '8'], ['sleep', LEASE, '--wake-in', '1m'], ['sleep', LEASE, '--every', '1d', '--awake', '5m'], ['sleep', LEASE, '--wake-in', '1h', '--every', '1d'], ['sleep', LEASE, '--wake-in', '1h', '--every', '30m', '--awake', '5m'], ['sleep', LEASE, '--wake-in', '1h', '--wake-at', '2027-01-01T00:00:00Z'], ['sleep', LEASE, '--wake-at', '2027-01-01T00:00:00'], ['sleep', LEASE, '--wake-at', '1970-02-30T08:00:00Z'], ['wake', LEASE, '--wake-in', '1h']]) {
     const r = await cli(argv, {}, door);
     assert.notEqual(r.code, 0, argv.join(' '));
   }

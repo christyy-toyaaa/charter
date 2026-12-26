@@ -614,6 +614,21 @@ function minutes(v: string | undefined, flag: string): number | undefined {
   return Number(m[1]) * { m: 1, h: 60, d: 1440 }[m[2] as 'm' | 'h' | 'd'];
 }
 
+/** An ISO time with its zone as epoch ms, or NaN. Date.parse alone rolls a day that does not exist
+ * (2027-02-30) into the next month, so the calendar day is checked first: a wake time typed for a
+ * day that is not there is refused, not quietly moved. A time with no zone would be read in this
+ * machine's own, so the zone is required. */
+function isoTime(v: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/.exec(v);
+  if (!m) return NaN;
+  const [y, mo, d, h, mi, s] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? '0'].map(Number);
+  const day = new Date(Date.UTC(2000, mo! - 1, d));
+  day.setUTCFullYear(y!);
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo! - 1 || day.getUTCDate() !== d) return NaN;
+  if (mi! > 59 || s! > 59 || h! > 24 || (h === 24 && (mi !== 0 || s !== 0 || /[1-9]/.test(m[7] ?? '')))) return NaN;
+  return Date.parse(v);
+}
+
 /** The door's own words for what a sleep or a wake can be refused with (the same table as charter-mcp). */
 const SLEEP_ERRORS: Record<string, string> = {
   sleep_not_supported: "this home's host does not offer sleep (its offer has no home.sleep)",
@@ -651,8 +666,7 @@ async function sleepCommand(what: 'sleep' | 'wake', rest: string[], env: Env, d:
     if (inMinutes === 1) throw new UsageError('--wake-in is at least 2m');
     if (inMinutes !== undefined && at !== undefined) throw new UsageError('give --wake-in or --wake-at, not both');
     if (at !== undefined) {
-      // A time with no zone would be read in this machine's own.
-      const t = /T.*(Z|[+-]\d\d:\d\d)$/.test(at) ? Date.parse(at) : NaN;
+      const t = isoTime(at);
       if (!Number.isFinite(t)) throw new UsageError('--wake-at takes an ISO time with its zone, such as 2027-01-31T08:00:00Z');
       ask.wakeAt = t;
     } else if (inMinutes !== undefined) ask.wakeAt = d.now() + inMinutes * 60_000;
