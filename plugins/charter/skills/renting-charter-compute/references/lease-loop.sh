@@ -45,7 +45,9 @@ if jq -e 'has("python")' "$body" >/dev/null; then
   jq -jer '.python.script' "$body" > "$tmp/job.py"
   args+=(--python "$tmp/job.py")
 elif jq -e 'has("urls")' "$body" >/dev/null; then
-  jq -e '.urls | type == "array" and length > 0 and length <= 5 and all(type == "string")' "$body" >/dev/null || { echo "body.json: urls must hold 1 to 5 URL strings" >&2; exit 2; }
+  # Each entry must be an http(s) URL the door would take (src/jobs.ts isUrl: at most 2000
+  # characters, no comma): a string that is no URL is a malformed body, not a fetch job.
+  jq -e '.urls | type == "array" and length > 0 and length <= 5 and all(type == "string" and length <= 2000 and test("^https?://[^\\s,/?#]+([/?#][^\\s,]*)?$"; "i"))' "$body" >/dev/null || { echo "body.json: urls must hold 1 to 5 URL strings" >&2; exit 2; }
   # The CLI takes the URLs comma-joined, so none may hold a comma.
   if jq -e '.urls | any(contains(","))' "$body" >/dev/null; then echo "a URL contains a comma" >&2; exit 2; fi
   args+=(--urls "$(jq -er '.urls | join(",")' "$body")")
