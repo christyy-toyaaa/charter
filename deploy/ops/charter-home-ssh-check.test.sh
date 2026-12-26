@@ -22,6 +22,10 @@ cat > "$T/data/door-ledger.json" <<J
  {"leaseId":"L-badport","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
  {"leaseId":"L-badhid","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
  {"leaseId":"L-poison","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
+ {"leaseId":"L-dashhid","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
+ {"leaseId":"L-zeroport","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
+ {"leaseId":"L-extra","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
+ {"leaseId":"../../escape-lease","createdAt":$now,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5},
  {"leaseId":"L-old","createdAt":1000,"offer":$off,"offerId":"o","stopped":false,"ticksPaidToHost":5}
 ]
 J
@@ -36,6 +40,9 @@ echo "{\"lease\":{\"id\":\"L-badhost\",\"homeId\":\"h-badhost\",\"job\":{\"image
 echo '{"lease":{"id":"L-badport","homeId":"h-badport","job":{"image":"charter-home"},"access":{"ssh":{"host":"127.0.0.1","port":99999}}}}' > "$T/www/v1/leases/L-badport"
 echo "{\"lease\":{\"id\":\"L-badhid\",\"homeId\":\"../escape\",\"job\":{\"image\":\"charter-home\"},\"access\":{\"ssh\":{\"host\":\"127.0.0.1\",\"port\":$OKP}}}}" > "$T/www/v1/leases/L-badhid"
 echo 'home ../poison 127.0.0.1 22' > "$T/state/home-ssh-L-poison.cache"
+echo "{\"lease\":{\"id\":\"L-dashhid\",\"homeId\":\"-h-dash\",\"job\":{\"image\":\"charter-home\"},\"access\":{\"ssh\":{\"host\":\"127.0.0.1\",\"port\":$OKP}}}}" > "$T/www/v1/leases/L-dashhid"
+echo '{"lease":{"id":"L-zeroport","homeId":"h-zeroport","job":{"image":"charter-home"},"access":{"ssh":{"host":"127.0.0.1","port":"00022"}}}}' > "$T/www/v1/leases/L-zeroport"
+echo "home h-extra 127.0.0.1 $OKP extra" > "$T/state/home-ssh-L-extra.cache"
 (cd "$T/www" && exec python3 -m http.server $WEBP --bind 127.0.0.1 >/dev/null 2>&1) &
 python3 - $OKP <<'PY' &
 import socket,sys
@@ -65,6 +72,15 @@ for bad in L-badhost L-badport L-badhid; do
 done
 if grep -q '\.\./escape\|\.\./poison\|oProxyCommand' <<<"$out"; then echo "FAIL an unvalidated field was used: $out"; fail=1; else echo "PASS no unvalidated field probed or named"; fi
 [ -e "$T/state/home-ssh-L-poison.cache" ] && { echo "FAIL poisoned cache kept"; fail=1; } || echo "PASS poisoned cache dropped, not probed"
+# the ledger's own leaseId is checked before it names a state file or a door URL, a leading-dash
+# homeId and a leading-zero port are no address, and a cache line with a surplus field is dropped
+expect '^skip: a leaseId in the ledger is not a plain token' "$out"
+expect '^skip L-dashhid' "$out"
+expect '^miss h-zeroport no address' "$out"
+for bad in L-dashhid L-zeroport L-extra; do
+  [ -e "$T/state/home-ssh-$bad.cache" ] && { echo "FAIL $bad cached"; fail=1; } || echo "PASS $bad not cached"
+done
+[ -e "$T/escape-lease.cache" ] && { echo "FAIL hostile leaseId wrote outside the state dir"; fail=1; } || echo "PASS hostile leaseId wrote nothing"
 # an address-less home answer and a null lease are not cached; the home is probed once it has an address
 [ -e "$T/state/home-ssh-L-late.cache" ] && { echo "FAIL address-less home cached"; fail=1; } || echo "PASS address-less home not cached, not probed"
 [ -e "$T/state/home-ssh-L-null.cache" ] && { echo "FAIL null lease cached"; fail=1; } || echo "PASS null lease not cached"
