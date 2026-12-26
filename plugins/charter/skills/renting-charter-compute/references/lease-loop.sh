@@ -45,11 +45,13 @@ if jq -e 'has("python")' "$body" >/dev/null; then
   jq -jer '.python.script' "$body" > "$tmp/job.py"
   args+=(--python "$tmp/job.py")
 elif jq -e 'has("urls")' "$body" >/dev/null; then
-  # Each entry must be an http(s) URL the door would take (src/jobs.ts isUrl: at most 2000
-  # characters, no comma): a string that is no URL is a malformed body, not a fetch job.
-  jq -e '.urls | type == "array" and length > 0 and length <= 5 and all(type == "string" and length <= 2000 and test("^https?://[^\\s,/?#]+([/?#][^\\s,]*)?$"; "i"))' "$body" >/dev/null || { echo "body.json: urls must hold 1 to 5 URL strings" >&2; exit 2; }
+  jq -e '.urls | type == "array" and length > 0 and length <= 5 and all(type == "string")' "$body" >/dev/null || { echo "body.json: urls must hold 1 to 5 URL strings" >&2; exit 2; }
   # The CLI takes the URLs comma-joined, so none may hold a comma.
   if jq -e '.urls | any(contains(","))' "$body" >/dev/null; then echo "a URL contains a comma" >&2; exit 2; fi
+  # Each entry must be an http(s) URL the door would take (src/jobs.ts isUrl parses with
+  # new URL: at most 2000 characters, a host, and a port no higher than 65535): a string
+  # that is no URL is a malformed body, not a fetch job.
+  jq -e '.urls | all(length <= 2000 and test("^https?://[^\\s,/?#]+([/?#][^\\s,]*)?$"; "i") and ((capture("^[Hh][Tt][Tt][Pp][Ss]?://(?<auth>[^/?#]+)").auth | capture(":(?<port>[0-9]+)$")? // {port: "0"} | .port | tonumber) <= 65535))' "$body" >/dev/null || { echo "body.json: urls must hold 1 to 5 URL strings" >&2; exit 2; }
   args+=(--urls "$(jq -er '.urls | join(",")' "$body")")
 elif jq -e 'has("home")' "$body" >/dev/null; then
   jq -e '.home.sshKeys | type == "array" and length > 0 and length <= 8 and all(type == "string")' "$body" >/dev/null || { echo "body.json: home.sshKeys must hold 1 to 8 SSH public keys" >&2; exit 2; }

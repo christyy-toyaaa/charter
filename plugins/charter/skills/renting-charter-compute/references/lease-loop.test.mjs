@@ -60,6 +60,7 @@ const MALFORMED = [
   ['urls with a string that is no URL', '{"urls":["not a url"]}', /urls must hold 1 to 5 URL strings/],
   ['urls with a non-http scheme', '{"urls":["ftp://a.example"]}', /urls must hold 1 to 5 URL strings/],
   ['urls with an empty string', '{"urls":[""]}', /urls must hold 1 to 5 URL strings/],
+  ['urls with a port past 65535', '{"urls":["https://a.example:65536"]}', /urls must hold 1 to 5 URL strings/],
   ['urls with 6 entries', `{"urls":[${Array(6).fill('"https://a.example"').join(',')}]}`,
     /urls must hold 1 to 5 URL strings/],
   ['python and home together', `{"python":{"script":"print(1)"},"home":{"sshKeys":["${KEY}"]}}`,
