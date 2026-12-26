@@ -92,18 +92,26 @@ export function siteReader(d: {
   now: () => number;
   ttlMs?: number;
 }): (leaseId: string) => Promise<SiteRead> {
-  const kept = new Map<string, { at: number; site: Promise<SiteRead> }>();
+  const kept = new Map<string, { at: number; landed: boolean; site: Promise<SiteRead> }>();
   return (leaseId) => {
     const now = d.now();
-    for (const [id, k] of kept) if (now - k.at > SITE_IDLE_MS) kept.delete(id);
+    for (const [id, k] of kept) if (k.landed && now - k.at > SITE_IDLE_MS) kept.delete(id);
     const have = kept.get(leaseId);
-    if (have && now - have.at <= (d.ttlMs ?? SITE_TTL_MS)) return have.site;
+    // A copy still being read is shared however long it takes (it may outlast the ttl); once it lands,
+    // its age runs from then.
+    if (have && (!have.landed || now - have.at <= (d.ttlMs ?? SITE_TTL_MS))) return have.site;
     const site = d.copy(leaseId).then((c) => (typeof c === 'string' ? c : parseSite(c)));
-    const mine = { at: now, site };
+    const mine = { at: now, landed: false, site };
     kept.set(leaseId, mine);
-    site.catch(() => {
-      if (kept.get(leaseId) === mine) kept.delete(leaseId);
-    });
+    site.then(
+      () => {
+        mine.at = d.now();
+        mine.landed = true;
+      },
+      () => {
+        if (kept.get(leaseId) === mine) kept.delete(leaseId);
+      },
+    );
     return site;
   };
 }
