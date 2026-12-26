@@ -215,6 +215,15 @@ test('proofReused compares a tx, an address without its query, and a report with
   assert.equal(proofReused(live, { report: ' one two\n' }), true);
   assert.equal(proofReused(live, { url: 'https://h1.x.test/log.json?week=2' }), true);
   assert.equal(proofReused(live, { url: 'https://h1.x.test/week-2.json' }), false);
+  // The home's site decodes each path name and answers a folder with its index.html, so a
+  // respelled address is the same file the earlier claim already served.
+  assert.equal(proofReused(live, { url: 'https://h1.x.test/%6cog.json' }), true);
+  assert.equal(proofReused(live, { url: 'https://h1.x.test/log%2ejson' }), true);
+  const folder = [{ claimId: 'b', state: 'paid', url: 'https://h1.x.test/week/index.html' }] as BountyClaim[];
+  assert.equal(proofReused(folder, { url: 'https://h1.x.test/week/' }), true);
+  assert.equal(proofReused(folder, { url: 'https://h1.x.test/week-2/' }), false);
+  // A name that does not decode is compared as written, and never throws.
+  assert.equal(proofReused(live, { url: 'https://h1.x.test/%zz.json' }), false);
   assert.equal(proofReused(live, { txHash: hash(1) }), true);
   assert.equal(proofReused(live, { report: 'three' }), false);
 });
