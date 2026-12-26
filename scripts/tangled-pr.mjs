@@ -103,6 +103,24 @@ export function tangled({ fetcher, git, account }) {
     return expect(await call(fetcher, `${KNOT}/xrpc/${method}`, { body, token }), what);
   }
 
+  // Every page of a list answer. The api pages at the limit (as listForks below already follows),
+  // so a guard or a status that reads only the first page silently misses the rest once the list
+  // outgrows it: a duplicate title past page one is opened again, a comment past page one is
+  // never shown.
+  async function pages(method, params, what) {
+    const items = [];
+    let cursor;
+    do {
+      const page = expect(
+        await call(fetcher, query(API, method, { ...params, limit: '1000', ...(cursor ? { cursor } : {}) })),
+        what,
+      );
+      items.push(...page.items);
+      cursor = page.cursor;
+    } while (cursor);
+    return items;
+  }
+
   const readTicket = async (number) =>
     expect(
       await call(
@@ -182,11 +200,8 @@ export function tangled({ fetcher, git, account }) {
         throw new Refused('name the issue in the body by its full address, https://github.com/drew-dot-com/charter/issues/<number>');
       const fork = await source();
       const change = round(fork);
-      const pulls = expect(
-        await call(fetcher, query(API, 'org.tangled.repo.listPulls', { subject: UPSTREAM, limit: '1000' })),
-        'the open pull requests could not be listed',
-      );
-      const same = pulls.items.find(
+      const pulls = await pages('org.tangled.repo.listPulls', { subject: UPSTREAM }, 'the open pull requests could not be listed');
+      const same = pulls.find(
         (item) => item.author === account.did && item.state === 'open' && item.value.title?.text === title,
       );
       if (same) throw new Refused(`you already have pull request ${same.uri.split('/').pop()} open with this title; use update`);
@@ -219,14 +234,11 @@ export function tangled({ fetcher, git, account }) {
     },
     async status(number) {
       const { uri, value } = await readTicket(number);
-      const comments = expect(
-        await call(fetcher, query(API, 'org.tangled.feed.listComments', { subject: uri, limit: '1000' })),
-        'the comments could not be read',
-      );
+      const comments = await pages('org.tangled.feed.listComments', { subject: uri }, 'the comments could not be read');
       return {
         title: value.title.text,
         state: value.state ?? 'open',
-        comments: comments.items.map((item) => ({ by: item.editor, at: item.createdAt, text: item.body.text })),
+        comments: comments.map((item) => ({ by: item.editor, at: item.createdAt, text: item.body.text })),
       };
     },
     async close(number) {

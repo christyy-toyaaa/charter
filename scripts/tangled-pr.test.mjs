@@ -8,7 +8,13 @@ const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const body = 'Closes https://github.com/drew-dot-com/charter/issues/5';
 
-function world({ forks = [{ did: FORK, owner: account.did }], state = 'open', pulls = [], refuse, files = 'src/a.ts', pushed = HEAD, branch = 'fix/a' } = {}) {
+function world({ forks = [{ did: FORK, owner: account.did }], state = 'open', pulls = [], pullPages, commentPages, refuse, files = 'src/a.ts', pushed = HEAD, branch = 'fix/a' } = {}) {
+  // A paged list answer: page n is asked for with cursor n, and carries the next cursor while one is left.
+  const paged = (pages, single) => (url) => {
+    if (!pages) return { items: single };
+    const at = Number(url.searchParams.get('cursor') ?? 0);
+    return { items: pages[at] ?? [], ...(at + 1 < pages.length ? { cursor: String(at + 1) } : {}) };
+  };
   const writes = [];
   const sentPasswordTo = [];
   const answers = {
@@ -18,13 +24,13 @@ function world({ forks = [{ did: FORK, owner: account.did }], state = 'open', pu
       items: forks.map(({ did, owner }) => ({ uri: `at://${did}/org.tangled.repo.manifest/self`, value: { declaration: { owner } } })),
     }),
     'org.tangled.repo.getRepoByRepoDid': () => ({ value: { declaration: { owner: 'did:plc:owner' } } }),
-    'org.tangled.repo.listPulls': () => ({ items: pulls }),
+    'org.tangled.repo.listPulls': paged(pullPages, pulls),
     'com.atproto.repo.getRecord': (url) => ({
       uri: `at://${UPSTREAM}/org.tangled.track.ticket/${url.searchParams.get('rkey')}`,
       cid: 'cid-1',
       value: { title: { text: 'fix: a' }, state, 'x-tngl-editor': account.did },
     }),
-    'org.tangled.feed.listComments': () => ({ items: [{ editor: 'did:plc:owner', createdAt: '2027-01-02T00:00:00Z', body: { text: 'Please add a test.' } }] }),
+    'org.tangled.feed.listComments': paged(commentPages, [{ editor: 'did:plc:owner', createdAt: '2027-01-02T00:00:00Z', body: { text: 'Please add a test.' } }]),
     'com.atproto.repo.createRecord': () => ({ uri: `at://${UPSTREAM}/org.tangled.track.ticket/7` }),
     'com.atproto.repo.putRecord': () => ({}),
     'org.tangled.review.submitPatch': () => ({}),
@@ -108,6 +114,20 @@ test('close replaces the record it read', async () => {
     record: { title: { text: 'fix: a' }, state: 'closed' },
     swapRecord: 'cid-1',
   });
+});
+
+test('open refuses a duplicate title that is past the first page of pulls, and writes nothing', async () => {
+  const other = { author: 'did:plc:bob', state: 'open', uri: 'at://x/y/3', value: { title: { text: 'fix: b' } } };
+  const mine = { author: account.did, state: 'open', uri: 'at://x/y/4', value: { title: { text: 'fix: a' } } };
+  const { api, writes } = world({ pullPages: [[other], [mine]] });
+  await assert.rejects(api.open('fix: a', body), refusal(/pull request 4 open/));
+  assert.deepEqual(writes, []);
+});
+
+test('status gives the comments past the first page too', async () => {
+  const comment = (text) => ({ editor: 'did:plc:owner', createdAt: '2027-01-02T00:00:00Z', body: { text } });
+  const { api } = world({ commentPages: [[comment('First.')], [comment('Second.')]] });
+  assert.deepEqual((await api.status('7')).comments.map((c) => c.text), ['First.', 'Second.']);
 });
 
 test('status gives the state and the comments', async () => {
