@@ -109,14 +109,20 @@ export function tangled({ fetcher, git, account }) {
   // never shown.
   async function pages(method, params, what) {
     const items = [];
+    const seen = new Set();
     let cursor;
     do {
       const page = expect(
         await call(fetcher, query(API, method, { ...params, limit: '1000', ...(cursor ? { cursor } : {}) })),
         what,
       );
+      if (!Array.isArray(page.items)) throw new Refused(`${what}: the answer holds no items list`);
       items.push(...page.items);
       cursor = page.cursor;
+      // A cursor that repeats, or an empty page that still names one, would page forever.
+      if (cursor && (page.items.length === 0 || seen.has(cursor)))
+        throw new Refused(`${what}: the answer's cursor does not move on`);
+      seen.add(cursor);
     } while (cursor);
     return items;
   }
