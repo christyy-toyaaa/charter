@@ -695,6 +695,27 @@ test('allowanceLink checks keys before any request, refuses private keys, and ma
   await assert.rejects(allowanceLink(d, { sshKeys: [KEY] }), /rate_limited/);
 });
 
+test('allowanceLink refuses a door answer whose id, token or approve link does not check out', async () => {
+  const d = fake({});
+  const bad = [
+    { ...LINK, allowanceId: 'not-an-id' },
+    { ...LINK, allowanceId: 'A'.repeat(32) },
+    { ...LINK, ownerToken: '  ' },
+    { ...LINK, approveUrl: 'http://charterhome.dev/allow/' + AID },
+    { ...LINK, approveUrl: 'https://user:pass@charterhome.dev/allow/' + AID },
+    { ...LINK, approveUrl: 'https://router.local/allow/' + AID },
+    { ...LINK, approveUrl: 'https://127.0.0.1/allow/' + AID },
+    { ...LINK, approveUrl: 'https://10.0.0.5/allow/' + AID },
+    { ...LINK, approveUrl: 'not a url' },
+  ];
+  for (const body of bad) {
+    d.postAnswer = { status: 201, body };
+    await assert.rejects(allowanceLink(d, { sshKeys: [KEY] }), /does not check out/);
+  }
+  d.postAnswer = { status: 201, body: { ...LINK, approveUrl: 'https://8.8.8.8/allow/' + AID } };
+  assert.equal((await allowanceLink(d, { sshKeys: [KEY] })).approveUrl, 'https://8.8.8.8/allow/' + AID);
+});
+
 test('allowanceStatus reads the owner view with the token header', async () => {
   const d = fake({ [`/v1/allowances/${AID}`]: { status: 200, body: { allowanceId: AID, state: 'active' } } });
   const r = await allowanceStatus(d, AID, 'owner-tok');

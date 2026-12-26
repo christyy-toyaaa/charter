@@ -809,6 +809,19 @@ export async function allowanceLink(d: Pick<Deps, 'post'>, p: AllowanceRequest):
   const r = await d.post('/v1/allowances', { sshKeys: keys, ...(p.image ? { image: p.image } : {}) });
   const b = r.body;
   if (r.status !== 201 || typeof b?.allowanceId !== 'string' || typeof b?.ownerToken !== 'string' || typeof b?.approveUrl !== 'string') throw allowanceRefusal(r);
+  // The approve link is forwarded to the person as it is, and the id is the only handle the status/stop
+  // tools accept, so an answer that does not check out is refused and none of it is returned.
+  let approve: URL | undefined;
+  try {
+    approve = new URL(b.approveUrl);
+  } catch {
+    approve = undefined;
+  }
+  const host = approve?.hostname.replace(/\.$/, '') ?? '';
+  const publicHost = IPV4.test(host) ? isPublicIPv4(host) : HOSTNAME.test(host) && isPublicHostname(host);
+  if (!ALLOWANCE_ID.test(b.allowanceId) || b.ownerToken.trim().length < 1 || !approve || approve.protocol !== 'https:' || approve.username !== '' || approve.password !== '' || !publicHost) {
+    throw new Error('the door answered an allowance link that does not check out (its id, token or approve link), so it was not returned. Nothing was paid.');
+  }
   return {
     allowanceId: b.allowanceId,
     ownerToken: b.ownerToken,
