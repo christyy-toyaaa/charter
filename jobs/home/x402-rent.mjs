@@ -44,6 +44,28 @@ const NAP_MS = 10 * 60_000;
  * The payment policy: of what a 402 offers, only `exact` in USDC on Base, to the door's own payee, at no
  * more than `maxTick`. Nothing left means nothing is signed.
  */
+/** The longest `maxTimeoutSeconds` signed: the door's own seller asks 300. */
+const MAX_TIMEOUT_SECONDS = 300;
+
+/**
+ * The signing terms are checked too, not only scheme/asset/payee/amount: `maxTimeoutSeconds` sets the
+ * signed authorization's `validBefore` and `extra.assetTransferMethod` can route signing to Permit2, so
+ * unbounded a 402 could be settled years later, or by a transfer method never meant to be approved, and
+ * a zero amount signs a worthless authorization. Only EIP-3009 within MAX_TIMEOUT_SECONDS, amount above
+ * zero, is kept.
+ */
+const checkedTerms = (r) => {
+  const method = r?.extra?.assetTransferMethod;
+  return (
+    /^\d+$/.test(String(r?.amount)) &&
+    BigInt(r.amount) > 0n &&
+    (method === undefined || method === 'eip3009') &&
+    Number.isSafeInteger(r.maxTimeoutSeconds) &&
+    r.maxTimeoutSeconds > 0 &&
+    r.maxTimeoutSeconds <= MAX_TIMEOUT_SECONDS
+  );
+};
+
 export function onlyDoorExact(payTo, maxTick) {
   return (_version, reqs) =>
     reqs.filter(
@@ -52,7 +74,7 @@ export function onlyDoorExact(payTo, maxTick) {
         r.network === BASE &&
         String(r.asset).toLowerCase() === BASE_USDC.toLowerCase() &&
         String(r.payTo).toLowerCase() === String(payTo).toLowerCase() &&
-        /^\d+$/.test(String(r.amount)) &&
+        checkedTerms(r) &&
         BigInt(r.amount) <= maxTick,
     );
 }
@@ -63,7 +85,7 @@ const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs/';
 const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58})$/;
 
 const isBaseUsdcExact = (r) =>
-  r?.scheme === 'exact' && r.network === BASE && String(r.asset).toLowerCase() === BASE_USDC.toLowerCase() && /^\d+$/.test(String(r.amount));
+  r?.scheme === 'exact' && r.network === BASE && String(r.asset).toLowerCase() === BASE_USDC.toLowerCase() && checkedTerms(r);
 
 /** The pin policy: of what Pinata's 402 offers, only `exact` in USDC on Base, to the payee its price named, at no more than `max`. */
 export function onlyPinataExact(payTo, max) {
