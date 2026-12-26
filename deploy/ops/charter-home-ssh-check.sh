@@ -48,6 +48,29 @@ live=$(jq -r --argjson now "$now_ms" '
       | .leaseId' "$LEDGER" 2>/dev/null)
 if [ $? -ne 0 ]; then echo "skip: $LEDGER does not parse"; exit 0; fi
 
+# The door's homeId and ssh address end up in cache fields, state filenames and nc arguments, so each
+# must be a plain token before it is cached and again before it is used: a homeId with a slash or ..,
+# a host with spaces or a leading - (an nc option spelling), or a port outside 1..65535 is no address.
+valid_hid() { case "$1" in ''|.*|*..*|*[!A-Za-z0-9._-]*) return 1 ;; *) return 0 ;; esac; }
+valid_host() {
+  case "$1" in
+    ''|-*|*[!A-Za-z0-9.:-]*) return 1 ;;
+    *:* ) case "$1" in *[!0-9A-Fa-f:.]*) return 1 ;; *) return 0 ;; esac ;; # an IPv6 literal
+    .*|*..*|*.) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+valid_port() { case "$1" in ''|*[!0-9]*|??????*) return 1 ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+# valid_line <kind> <homeId> <host> <port>: the fields a cache line of that kind carries check out.
+valid_line() {
+  case "$1" in
+    nothome) return 0 ;;
+    onion|over) valid_hid "$2" ;;
+    home) valid_hid "$2" && valid_host "$3" && valid_port "$4" ;;
+    *) return 1 ;;
+  esac
+}
+
 # cache line: "home <homeId> <host> <port>" | "onion <homeId>" | "nothome" | "over <homeId>". A retry caches nothing.
 # learn <leaseId> returns 0 and writes the cache file; 1 (nothing cached, asked again next run) when the GET
 # failed or the answer cannot be classified; 2 when the lease is a home with no address yet (nothing cached,
@@ -71,8 +94,19 @@ learn() {
           end
       end' 2>/dev/null) || return 1
   [ "$line" = retry ] && return 1
-  case "$line" in "noaddr "*) NOADDR_ID="${line#noaddr }"; return 2 ;; esac
   [ -n "$line" ] || return 1
+  local kind hid host port
+  read -r kind hid host port <<<"$line"
+  # A homeId that is not a plain token cannot name state files or an alert key: retry, cache nothing.
+  # A good homeId with an unusable address is no address yet: a miss, nothing cached.
+  case "$kind" in
+    nothome) ;;
+    noaddr|onion|over|home)
+      valid_hid "$hid" || return 1
+      if [ "$kind" = noaddr ]; then NOADDR_ID="$hid"; return 2; fi
+      if ! valid_line "$kind" "$hid" "$host" "$port"; then NOADDR_ID="$hid"; return 2; fi ;;
+    *) return 1 ;;
+  esac
   echo "$line" > "$STATE/home-ssh-$id.cache"
 }
 
@@ -116,6 +150,12 @@ for id in $live; do
     fi
   fi
   read -r kind hid host port < "$cache"
+  # A cache line an older run (or a poisoned answer) wrote is trusted only if its fields still check
+  # out; one that fails is dropped unprobed, and the lease is learned again next run.
+  if ! valid_line "$kind" "${hid:-}" "${host:-}" "${port:-}"; then
+    echo "skip $id: cached address does not check out, dropped"
+    rm -f "$cache"; continue
+  fi
   case "$kind" in
     nothome|over) continue ;;
     onion) echo "skip $hid: onion-only access"; continue ;;
@@ -150,7 +190,7 @@ for c in "$STATE"/home-ssh-*.cache "$STATE"/home-ssh-*.hid; do
   id="${c##*/home-ssh-}"; id="${id%.*}"
   [ -n "${seen[$id]:-}" ] && continue
   case "$c" in *.hid) read -r hid < "$c" ;; *) read -r _ hid _ < "$c" ;; esac
-  [ -n "${hid:-}" ] && rm -f "$STATE/home-ssh-$hid.state" "$STATE/home-ssh-$hid.state.since" "$STATE/home-ssh-$hid.state.alerted"
+  valid_hid "${hid:-}" && rm -f "$STATE/home-ssh-$hid.state" "$STATE/home-ssh-$hid.state.since" "$STATE/home-ssh-$hid.state.alerted"
   rm -f "$STATE/home-ssh-$id.cache" "$STATE/home-ssh-$id.hid" "$STATE/home-ssh-$id.miss"
 done
 exit 0
