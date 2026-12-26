@@ -286,7 +286,10 @@ function tickAnswer(t: TickResult, index: number): { paidIntervals?: number; pai
   const raw = (typeof t === 'object' && t !== null ? t : {}) as { paidIntervals?: unknown; paidThrough?: unknown; duplicate?: unknown };
   const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
   const duplicate = raw.duplicate === true;
-  if (!duplicate && (raw.duplicate !== false || !count(raw.paidIntervals) || raw.paidIntervals <= index)) throw new HostError(502, 'bad_host_answer');
+  // A duplicate says this tick was counted before, so its count is past the index too (onTick answers
+  // duplicate only when index < paidIntervals): a duplicate word beside a count without this tick, or
+  // no count at all, is an answer that does not say the tick was counted, like the rest above.
+  if ((raw.duplicate !== true && raw.duplicate !== false) || !count(raw.paidIntervals) || raw.paidIntervals <= index) throw new HostError(502, 'bad_host_answer');
   return {
     ...(count(raw.paidIntervals) ? { paidIntervals: raw.paidIntervals } : {}),
     ...(count(raw.paidThrough) ? { paidThrough: raw.paidThrough } : {}),

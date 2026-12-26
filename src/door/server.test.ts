@@ -2335,6 +2335,9 @@ const NOT_COUNTED: Array<[string, unknown]> = [
   ['a count without this tick', { paidIntervals: 0, paidThrough: 31_000, duplicate: false }],
   ['no word on duplicate', { paidIntervals: 1, paidThrough: 31_000 }],
   ['a duplicate that is no yes or no', { paidIntervals: 1, paidThrough: 31_000, duplicate: 'no' }],
+  ['a duplicate whose count is without this tick', { paidIntervals: 0, paidThrough: 31_000, duplicate: true }],
+  ['a duplicate with no count', { paidThrough: 31_000, duplicate: true }],
+  ['a duplicate whose count is no number', { paidIntervals: 'one', paidThrough: 31_000, duplicate: true }],
 ];
 
 for (const route of ['tick', 'rent'] as const) {
