@@ -121,7 +121,7 @@ test('renew stops after a paid tick whose answer names no paid time, instead of 
 });
 
 test('the payment policy signs only exact USDC on Base to the door payee, at or under the cap', () => {
-  const ok = { scheme: 'exact', network: BASE, asset: BASE_USDC, payTo: PAYEE, amount: '7000' };
+  const ok = { scheme: 'exact', network: BASE, asset: BASE_USDC, payTo: PAYEE, amount: '7000', maxTimeoutSeconds: 300 };
   const policy = onlyDoorExact(PAYEE.toLowerCase(), 10000n);
   const kept = policy(2, [
     { ...ok, scheme: 'batch-settlement' },
@@ -131,7 +131,16 @@ test('the payment policy signs only exact USDC on Base to the door payee, at or 
     { ...ok, network: 'eip155:1' },
     { ...ok, asset: '0x0000000000000000000000000000000000000001' },
     { ...ok, amount: '7e3' },
+    { ...ok, amount: '0' },
+    { ...ok, extra: { assetTransferMethod: 'permit2' } },
+    { ...ok, maxTimeoutSeconds: 315360000 },
+    { ...ok, maxTimeoutSeconds: 301 },
+    { ...ok, maxTimeoutSeconds: 0 },
+    { ...ok, maxTimeoutSeconds: '300' },
+    { ...ok, maxTimeoutSeconds: undefined },
   ]);
+  assert.deepEqual(policy(2, [{ ...ok, extra: { assetTransferMethod: 'eip3009' } }]).length, 1);
+  assert.deepEqual(policy(2, [{ ...ok, maxTimeoutSeconds: 1 }]).length, 1);
   assert.deepEqual(kept, [ok]);
 });
 
@@ -145,7 +154,7 @@ import { declareReceipt, fileToPin, listHome, main, RESIDENT_CATEGORIES, unlistH
 
 const PINATA_PAYEE = '0xc900f41481B4F7C612AF9Ce3B1d16A7A1B6bd96E';
 const CID = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy';
-const offer = (over = {}) => ({ scheme: 'exact', network: BASE, amount: '1200', asset: BASE_USDC, payTo: PINATA_PAYEE, ...over });
+const offer = (over = {}) => ({ scheme: 'exact', network: BASE, amount: '1200', asset: BASE_USDC, payTo: PINATA_PAYEE, maxTimeoutSeconds: 300, ...over });
 const header = (accepts) => Buffer.from(JSON.stringify({ x402Version: 2, accepts })).toString('base64');
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
@@ -174,7 +183,7 @@ test('pinPrice reads the exact USDC-on-Base price, and refuses any other offer',
 
 test('the pin policy signs only exact USDC on Base to the quoted payee, at or under the cap', () => {
   const policy = onlyPinataExact(PINATA_PAYEE, 10_000n);
-  const all = [offer(), offer({ amount: '10001' }), offer({ payTo: '0x' + '9'.repeat(40) }), offer({ scheme: 'upto' }), offer({ network: 'eip155:1' }), offer({ asset: '0x' + '1'.repeat(40) })];
+  const all = [offer(), offer({ amount: '10001' }), offer({ payTo: '0x' + '9'.repeat(40) }), offer({ scheme: 'upto' }), offer({ network: 'eip155:1' }), offer({ asset: '0x' + '1'.repeat(40) }), offer({ amount: '0' }), offer({ extra: { assetTransferMethod: 'permit2' } }), offer({ maxTimeoutSeconds: 315360000 }), offer({ maxTimeoutSeconds: undefined })];
   assert.deepEqual(policy(2, all), [offer()]);
 });
 
@@ -278,7 +287,7 @@ test('pin and receipt check the lease before any money moves', async () => {
 test('the default hour cap is 0.02 USDC: 20000 is signed, 20001 is not', () => {
   assert.equal(DEFAULT_MAX_TICK, 20000n);
   const policy = onlyDoorExact(PAYEE.toLowerCase(), DEFAULT_MAX_TICK);
-  const req = (amount) => ({ scheme: 'exact', network: BASE, asset: BASE_USDC, payTo: PAYEE, amount });
+  const req = (amount) => ({ scheme: 'exact', network: BASE, asset: BASE_USDC, payTo: PAYEE, amount, maxTimeoutSeconds: 300 });
   assert.equal(policy(2, [req('20000')]).length, 1);
   assert.equal(policy(2, [req('20001')]).length, 0);
 });
