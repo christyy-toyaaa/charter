@@ -114,10 +114,14 @@ function mapPost(raw: Json): MbPost {
 
 function flatten(list: unknown, postId: string, out: MbComment[]): void {
   if (!Array.isArray(list)) return;
-  for (const item of list) {
-    const raw = obj(item);
+  // An explicit stack, not recursion: a thread nested deeper than the call stack is still just
+  // comments, and a RangeError here is no MoltbookError, so the tick would die on it instead of
+  // reading the post. Pushed in reverse, so the order stays the tree's pre-order.
+  const stack: unknown[] = [...list].reverse();
+  while (stack.length > 0) {
+    const raw = obj(stack.pop());
     out.push(mapComment(raw, postId));
-    flatten(raw.replies, postId, out);
+    if (Array.isArray(raw.replies)) for (let i = raw.replies.length - 1; i >= 0; i--) stack.push(raw.replies[i]);
   }
 }
 

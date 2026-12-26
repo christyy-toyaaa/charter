@@ -58,6 +58,19 @@ test('comments flattens the tree and follows the cursor', async () => {
   assert.equal(calls[1].url, `${MOLTBOOK_API}/posts/p1/comments?sort=new&limit=100&cursor=CUR%201`);
 });
 
+test('comments reads a thread nested deeper than the call stack', async () => {
+  // Built as text: JSON.stringify of this tree overflows the same stack the reader must not.
+  let inner = '{"id":"leaf","content":"x","author":{"id":"a","name":"n"},"created_at":"2026-12-12T10:00:00.000Z","replies":[]}';
+  for (let i = 19999; i >= 0; i--) {
+    inner = `{"id":"c${i}","content":"x","author":{"id":"a","name":"n"},"created_at":"2026-12-12T10:00:00.000Z","replies":[${inner}]}`;
+  }
+  const { fn } = fake([{ raw: `{"comments":[${inner}],"has_more":false}` }]);
+  const all = await new MoltbookClient('k', fn).comments('p1');
+  assert.equal(all.length, 20001);
+  assert.equal(all[0].id, 'c0');
+  assert.equal(all[all.length - 1].id, 'leaf');
+});
+
 test('comments stops after 10 pages', async () => {
   const { fn, calls } = fake([{ body: { comments: [rawComment('c')], has_more: true, next_cursor: 'x' } }]);
   const all = await new MoltbookClient('k', fn).comments('p1');
