@@ -105,6 +105,12 @@ export function startProbes(d: {
   const probe = async (hostId: string): Promise<void> => {
     const r = d.registry.get(hostId);
     if (!r) return;
+    // Dropped since the round listed it (while an earlier host was being fetched): its offer is
+    // not fetched at all, so the next eligible host does not wait through the offer timeout.
+    if (r.operatorDroppedAt !== undefined) {
+      d.log(`probe ${r.url}: dropped before its offer was fetched, not probed`);
+      return;
+    }
     // A host whose channel already holds funds needs no new deposit, so a full tier does not hold it back.
     if (d.locked(hostId) === 0n && d.depositFor(hostId) === 'over_cap') {
       d.log(`probe ${r.url}: waits for door capital`);
