@@ -498,6 +498,15 @@ test('fetch output drops the screenshots and long text is cut', async () => {
   const out = (await output(d, ID, 2)) as { pages: any[] };
   assert.equal(out.pages.length, 2);
   assert.equal(out.pages[0].text.length, MAX_TEXT + '\n[cut: 50 more characters]'.length);
+  // An astral character straddling the cap is dropped whole, never left as a lone surrogate,
+  // and the cut note counts it among the characters left out.
+  const straddle = 'y'.repeat(MAX_TEXT - 1) + '\u{1F600}' + 'z'.repeat(10);
+  const d2 = fake({
+    [`/v1/leases/${ID}/output/0`]: { status: 200, body: { part: 0, parts: 1, data: Buffer.from(JSON.stringify({ stdout: straddle, stderr: '', exitCode: 0 })).toString('base64') } },
+  });
+  const out2 = (await output(d2, ID, 1)) as { stdout: string };
+  assert.equal(out2.stdout, 'y'.repeat(MAX_TEXT - 1) + '\n[cut: 12 more characters]');
+  assert.equal(out2.stdout.isWellFormed(), true);
   assert.match(out.pages[0].screenshot, /^taken/);
   assert.equal(out.pages[0].jpegBase64, undefined);
   assert.equal(out.pages[1].error, 'timeout');

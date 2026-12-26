@@ -159,6 +159,27 @@ test('charter_lease reads a lease the door knows, with a finished job\'s output 
   }
 });
 
+test('charter_lease never cuts long output inside a surrogate pair', async () => {
+  const done: Lease = { leaseId: LEASE, state: 'done', createdAt: 1_000, paidIntervals: 1, paidThrough: 31_000, outputParts: 1 } as Lease;
+  const straddle = 'y'.repeat(19_999) + '\u{1F600}' + 'z'.repeat(10);
+  const api = host({
+    status: async () => done,
+    outputPart: async (_id, part) => ({ part, parts: 1, data: Buffer.from(JSON.stringify({ stdout: straddle, stderr: '', exitCode: 0 })).toString('base64') }),
+  });
+  const d = await start({}, api);
+  try {
+    assert.equal((await d.post('/v1/leases', { offerId: OFFER_ID, urls: ['https://example.com'] })).status, 200);
+    const c = await d.client();
+    const r = await c.callTool({ name: 'charter_lease', arguments: { leaseId: LEASE } });
+    assert.equal(isError(r), false, textOf(r));
+    const stdout = JSON.parse(textOf(r)).output.stdout as string;
+    assert.equal(stdout, 'y'.repeat(19_999) + '\n[cut: 12 more characters; the whole output is at /v1/leases/<leaseId>/output/<part>]');
+    assert.equal(stdout.isWellFormed(), true);
+  } finally {
+    await d.close();
+  }
+});
+
 test('charter_grant_pitch and charter_grant_status go through the grant routes', async () => {
   const d = await start();
   try {
