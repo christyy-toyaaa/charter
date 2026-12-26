@@ -229,6 +229,42 @@ function nearlyFull(): { reg: HostRegistry; locked: Map<string, bigint> } {
   return { reg, locked };
 }
 
+test('a host dropped while its offer is fetched is not probed, paid or counted', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'probe-')), 'hosts.json');
+  const reg = new HostRegistry(file);
+  const id = (reg.register('https://dropped.example', 1) as { hostId: string }).hostId;
+  const logs: string[] = [];
+  let opens = 0;
+  const stop = startProbes({
+    registry: reg,
+    perDay: 10,
+    now: () => 5_000_000,
+    log: (m) => logs.push(m),
+    sleep: async () => undefined,
+    depositFor: () => 100_000n,
+    locked: () => 0n,
+    probeMaxTick: DEFAULT_PROBE_MAX_TICK,
+    // The operator drops the host while the door is fetching its offer.
+    fetchOffer: async (url) => {
+      HostRegistry.drop(file, id, 5_000_000);
+      return { ...OFFER, id: url };
+    },
+    apiOf: () => {
+      opens++;
+      return fakeHost().api;
+    },
+  });
+  try {
+    await until(() => logs.some((l) => l.includes('dropped while its offer was fetched')));
+    assert.equal(opens, 0);
+    assert.equal(reg.get(id)!.state, 'dropped');
+    assert.equal(reg.get(id)!.probes.lastAt, undefined);
+    assert.equal(reg.firstProbesToday(5_000_000), 0);
+  } finally {
+    stop();
+  }
+});
+
 test('a round probes one host at a time: two hosts at 0.90 locked do not both get the last 0.10', async () => {
   const { reg, locked } = nearlyFull();
   const a = (reg.register('https://a.example', 10) as { hostId: string }).hostId;

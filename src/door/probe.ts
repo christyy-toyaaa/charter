@@ -110,16 +110,23 @@ export function startProbes(d: {
       d.log(`probe ${r.url}: waits for door capital`);
       return;
     }
-    // Counted once the probe has a result or reached the host's money.
-    const countFirst = (): void => {
-      if (r.state === 'probing') d.registry.countFirstProbe(d.now());
-    };
     let offer: Offer | 'bad_offer';
     try {
       offer = await d.fetchOffer(r.url);
     } catch {
       offer = 'bad_offer';
     }
+    // The operator may have dropped the host while its offer was being fetched (`charter-door hosts drop`
+    // writes beside the registry, and get() applies it): a dropped host is not probed, paid or counted.
+    const fresh = d.registry.get(hostId);
+    if (!fresh || fresh.operatorDroppedAt !== undefined) {
+      d.log(`probe ${r.url}: dropped while its offer was fetched, not probed`);
+      return;
+    }
+    // Counted once the probe has a result or reached the host's money.
+    const countFirst = (): void => {
+      if (fresh.state === 'probing') d.registry.countFirstProbe(d.now());
+    };
     if (offer === 'bad_offer') {
       countFirst();
       d.registry.probeResult(hostId, false, d.now());
@@ -129,7 +136,7 @@ export function startProbes(d: {
     d.registry.setOffer(hostId, offer, d.now());
     try {
       const res = await probeHost(d.apiOf(offer), offer, { nonce: randomBytes(16).toString('hex'), probeMaxTick: d.largeHosts?.has(hostId) ? LARGE_MAX_TICK : d.probeMaxTick, now: d.now, sleep });
-      if (!res.passed && res.reason === 'busy' && r.state !== 'probing') {
+      if (!res.passed && res.reason === 'busy' && fresh.state !== 'probing') {
         d.log(`probe ${r.url}: host busy, tried again next round`);
         return;
       }
