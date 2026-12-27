@@ -40,7 +40,10 @@ async function ask(model: Model, name: string, challengeText: string): Promise<n
   const res = await model.json<{ answer?: unknown } | null>(name, prompt(challengeText), SYSTEM);
   const a = res?.answer;
   if (typeof a === 'number') return Number.isFinite(a) ? a : undefined;
-  if (typeof a === 'string' && NUMERIC.test(a.trim())) return Number(a.trim());
+  if (typeof a === 'string' && NUMERIC.test(a.trim())) {
+    const n = Number(a.trim());
+    return Number.isFinite(n) ? n : undefined;
+  }
   return undefined;
 }
 
