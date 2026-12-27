@@ -148,7 +148,15 @@ export function runLine(r: RattleResult): string {
 function ends(s: string, max: number): string {
   if (s.length <= max) return s;
   const half = Math.floor(max / 2);
-  return `${s.slice(0, half)}\n[cut: ${s.length - 2 * half} characters]\n${s.slice(-half)}`;
+  // Never cut inside a surrogate pair: an astral character straddling either
+  // cut is dropped whole and counted with the cut middle, not left as a lone half.
+  let head = half;
+  const headCode = s.charCodeAt(head - 1);
+  if (headCode >= 0xd800 && headCode <= 0xdbff) head--;
+  let tail = s.length - half;
+  const tailCode = s.charCodeAt(tail);
+  if (tailCode >= 0xdc00 && tailCode <= 0xdfff) tail++;
+  return `${s.slice(0, head)}\n[cut: ${tail - head} characters]\n${s.slice(tail)}`;
 }
 
 /** A Rattle job's result for an agent to read: the verdict first, and the program named but not repeated. Undefined for any other result. */

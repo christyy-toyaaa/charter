@@ -179,3 +179,11 @@ test('rattleView caps host-sent run.signal and run.error in both run and ended',
   assert.match(cutErr, /\[cut: \d+ characters\]/);
   assert.equal(vErr.ended, `the program could not be started: ${cutErr}`);
 });
+
+test('rattleView never cuts long log text inside a surrogate pair at either end', () => {
+  // max 10 keeps 5 code units at each end: both cuts land inside an astral character.
+  const log = 'aaaa\u{1F600}bbbb\u{1F600}cccc';
+  const v = rattleView({ ...RESULT, log }, 10)!;
+  assert.equal(v.log, 'aaaa\n[cut: 8 characters]\ncccc');
+  assert.ok((v.log as string).isWellFormed());
+});
