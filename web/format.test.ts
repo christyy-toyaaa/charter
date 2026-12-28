@@ -202,6 +202,13 @@ test('perHourNote is dropped when the interval is an hour (it would repeat the p
   assert.equal(perHourNote('24', 86_400), '$0.000001 an hour');
 });
 
+test('parseOffer keeps only the job images the page knows, each once (#3760)', () => {
+  const base = { offerId: 'a:b', cpu: 1, memoryMiB: 1024, intervalSeconds: 3600, tickPrice: '7000', hiddenHost: false };
+  const o = parseOffer({ ...base, images: ['charter-job-python', 'constructor', 'toString', 'hasOwnProperty', 'unknown-img', 'charter-job-python', 'charter-home', 42] });
+  assert.deepEqual(o?.images, ['charter-job-python', 'charter-home']);
+  assert.deepEqual(parseOffer({ ...base, images: ['constructor'] })?.images, []);
+});
+
 test('parseOffer drops a fractional interval, a negative cpu and a fractional memory size', () => {
   const base = { offerId: 'a:b', cpu: 1, memoryMiB: 1024, intervalSeconds: 3600, tickPrice: '7000', hiddenHost: false };
   assert.equal(parseOffer(base)?.intervalSeconds, 3600);

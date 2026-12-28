@@ -1,4 +1,5 @@
 /** Pure helpers for the storefront: labels, links, tick answers, output decoding. No DOM, no wallet. */
+import { JOB_IMAGES } from '../src/images.js';
 import { parseRattle, type RattleResult } from '../src/rattle-crate.js';
 
 const MIB_PER_GB = 1024;
@@ -288,7 +289,7 @@ export function parseOffer(o: unknown): PublicOffer | undefined {
     typeof x.hiddenHost === 'boolean'
   ) {
     const { offerId, cpu, memoryMiB, intervalSeconds, tickPrice, hiddenHost } = x;
-    const images = Array.isArray(x.images) ? x.images.filter((i): i is string => typeof i === 'string') : [];
+    const images = Array.isArray(x.images) ? [...new Set(x.images.filter((i): i is string => typeof i === 'string' && JOB_IMAGES.includes(i)))] : [];
     const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
     const expiresAt = num(x.expiresAt);
     const leases = num(x.leases);
