@@ -130,9 +130,10 @@ def build_graph(tools: Sequence[BaseTool] | Mapping[str, BaseTool]):
         if isinstance(result, dict):
             rented = _as_dict(result.get("rented"))
             lease = _as_dict(result.get("lease"))
-            lease_id = rented.get("leaseId") or lease.get("leaseId")
-            if isinstance(lease_id, str) and lease_id:
-                update["lease_id"] = lease_id
+            for candidate in (rented.get("leaseId"), lease.get("leaseId")):
+                if isinstance(candidate, str) and candidate:
+                    update["lease_id"] = candidate
+                    break
             if "output" in result:
                 update["output"] = result["output"]
         if "output" not in update and "lease_id" not in update:

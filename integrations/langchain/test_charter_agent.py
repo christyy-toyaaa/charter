@@ -164,6 +164,19 @@ class CharterAgentTest(unittest.TestCase):
         self.assertIn("neither output nor a leaseId", err)
         self.assertEqual([c[0] for c in calls], ["charter_offers", "charter_run_python"])
 
+    def test_malformed_rented_lease_id_does_not_hide_the_lease(self):
+        # A truthy non-string rented.leaseId must not short-circuit past the
+        # valid lease.leaseId: the interval is paid, the lease is collectable.
+        run_result = {
+            "rented": {**RENTED, "leaseId": 123},
+            "lease": {"leaseId": LEASE_ID, "state": "running", "outputParts": 0},
+        }
+        tools, calls = make_tools(run_result=run_result)
+        code, out, _ = run_main([str(self.script), "--wait-seconds", "10"], tools)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[2][1], {"leaseId": LEASE_ID})
+        self.assertEqual(json.loads(out)["output"], OUTPUT)
+
     def test_missing_script_file_exits_2_with_no_calls(self):
         tools, calls = make_tools()
         code, _, err = run_main([str(Path(self.tmp.name) / "nope.py")], tools)
