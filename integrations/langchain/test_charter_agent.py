@@ -153,6 +153,17 @@ class CharterAgentTest(unittest.TestCase):
         self.assertEqual(calls[2][1], {"leaseId": LEASE_ID})
         self.assertEqual(json.loads(out)["output"], OUTPUT)
 
+    def test_malformed_nested_run_result_is_an_error_not_a_crash(self):
+        # The paid call answered, but its nested rented/lease are not objects:
+        # that is a malformed answer to report (exit 1), not an AttributeError
+        # out of the graph with the interval already paid for.
+        tools, calls = make_tools(run_result={"rented": "oops", "lease": ["x"]})
+        code, out, err = run_main([str(self.script)], tools)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("neither output nor a leaseId", err)
+        self.assertEqual([c[0] for c in calls], ["charter_offers", "charter_run_python"])
+
     def test_missing_script_file_exits_2_with_no_calls(self):
         tools, calls = make_tools()
         code, _, err = run_main([str(Path(self.tmp.name) / "nope.py")], tools)
