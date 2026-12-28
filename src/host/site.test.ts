@@ -109,6 +109,8 @@ test('execBytes: hands back raw bytes, and stops a program that writes past the 
   assert.deepEqual([r.code, [...r.stdout], r.over], [0, [0, 255, 128], false]);
   const big = await node(['-e', 'const b=Buffer.alloc(65536);(function w(){while(process.stdout.write(b));process.stdout.once("drain",w)})()'], { maxBytes: 100_000, timeoutMs: 10_000 });
   assert.equal(big.over, true);
+  const split = await node(['-e', 'process.stderr.write(Buffer.from([0xe2])); setTimeout(() => process.stderr.write(Buffer.from([0x82, 0xac])), 50)'], { maxBytes: 10, timeoutMs: 10_000 });
+  assert.equal(split.stderr, '\u20ac');
   const slow = await node(['-e', 'setInterval(()=>{},1000)'], { maxBytes: 10, timeoutMs: 100 });
   assert.notEqual(slow.code, 0);
   assert.equal(slow.over, false);

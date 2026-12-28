@@ -5,6 +5,7 @@
  * package; a test keeps them equal.
  */
 import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -207,9 +208,11 @@ export const publishIo: PublishIo = {
     new Promise((resolve) => {
       const p = spawn('ssh', args, { stdio: ['pipe', 'ignore', 'pipe'] });
       let stderr = '';
-      p.stderr.on('data', (c: Buffer) => (stderr = (stderr + c.toString('utf8')).slice(-4000)));
+      // Decode across chunk boundaries: a multi-byte character split between pipe chunks is still that character.
+      const stderrDecoder = new StringDecoder('utf8');
+      p.stderr.on('data', (c: Buffer) => (stderr = (stderr + stderrDecoder.write(c)).slice(-4000)));
       p.on('error', (e) => resolve({ code: 127, stderr: e.message }));
-      p.on('close', (code) => resolve({ code: code ?? 1, stderr }));
+      p.on('close', (code) => resolve({ code: code ?? 1, stderr: (stderr + stderrDecoder.end()).slice(-4000) }));
       // ssh that ends early closes the pipe: its exit code says why.
       p.stdin.on('error', () => undefined);
       p.stdin.end(stdin);
