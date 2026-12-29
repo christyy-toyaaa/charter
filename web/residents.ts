@@ -23,6 +23,9 @@ export interface Card {
 
 const MAX_CARD_CHARS = 16_384;
 
+/** `s` cut to at most `n` characters, never inside a surrogate pair. */
+const cut = (s: string, n: number): string => Array.from(s).slice(0, n).join('');
+
 export function cutCard(raw: unknown): Card | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
@@ -33,9 +36,9 @@ export function cutCard(raw: unknown): Card | undefined {
     if (typeof s !== 'object' || s === null) continue;
     const { name, priceMicro } = s as Record<string, unknown>;
     if (typeof name !== 'string' || typeof priceMicro !== 'number' || !Number.isInteger(priceMicro) || priceMicro < 0) continue;
-    services.push({ name: name.slice(0, 60), priceMicro });
+    services.push({ name: cut(name, 60), priceMicro });
   }
-  return { name: r.name.slice(0, 40), about: typeof r.about === 'string' ? r.about.slice(0, 280) : '', services };
+  return { name: cut(r.name, 40), about: typeof r.about === 'string' ? cut(r.about, 280) : '', services };
 }
 
 /** Micro-USDC as a plain decimal, by integer math. */
