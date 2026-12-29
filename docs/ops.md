@@ -1041,7 +1041,7 @@ lease reads as one outside wallet's. It reads `door-ledger.json` and `grants.jso
 that file and the next run records everything as seen again without sending. The ledger records the offer,
 not the image, so the message cannot say whether a lease is a home or a job. Dry run:
 `USAGE_SHOW_ALL=1 charter-usage-check.sh` prints every message it would ever send and changes nothing.
-Sends go through `charter-alert.sh usage event`, which always sends and keeps no state. Installed 2026-11-22.
+Sends go through `charter-alert.sh usage event`, which always sends and keeps no state; the seen ids are saved only once every message in the batch was delivered, so a send that reaches no channel is retried on the next run instead of dropping the event. Installed 2026-11-22.
 
 ## Bounties
 

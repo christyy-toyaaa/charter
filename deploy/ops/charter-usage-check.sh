@@ -17,7 +17,9 @@
 # A lease paid by the door's allowance biller (CHARTER_ALLOW_ADDRESS) is judged by the account that approved
 # the allowance, read from allowances.jsonl: the biller pays every allowance hour, so its own address says
 # nothing about who rents. A biller lease with no such account is left out.
-# Seen ids live in $CHARTER_OPS_STATE/usage-seen.json. The first run records everything already
+# Seen ids live in $CHARTER_OPS_STATE/usage-seen.json, installed only after every message in the
+# batch was delivered: a send that reaches no channel leaves the file untouched, so the next run
+# retries instead of dropping the event. The first run records everything already
 # there and sends nothing. Without --alert it prints what it would send and changes no state;
 # USAGE_SHOW_ALL=1 with no --alert also prints what a first run would hold back (a dry run of everything).
 set -uo pipefail
@@ -38,8 +40,8 @@ mkdir -p "$STATE"
 alert=0; [ "${1:-}" = --alert ] && alert=1
 
 # Python prints one message per event, separated by a NUL, and saves the seen set only with --alert.
-out="$(mktemp)"; trap 'rm -f "$out"' EXIT
-USAGE_ALERT=$alert USAGE_STATE="$STATE/usage-seen.json" USAGE_DATA="$DATA" USAGE_OUT="$out" \
+out="$(mktemp)"; seen_new="$STATE/usage-seen.json.new"; trap 'rm -f "$out" "$seen_new"' EXIT
+USAGE_ALERT=$alert USAGE_STATE="$STATE/usage-seen.json" USAGE_STATE_NEW="$seen_new" USAGE_DATA="$DATA" USAGE_OUT="$out" \
   USAGE_SHOW_ALL="${USAGE_SHOW_ALL:-0}" FIRST_PARTY_PAYERS="${FIRST_PARTY_PAYERS:-}" PROBE_PAYERS="${PROBE_PAYERS:-}" \
   USAGE_BILLER="${CHARTER_ALLOW_ADDRESS:-}" python3 -I - <<'EOF'
 import json, os, sys
@@ -181,16 +183,29 @@ for cid, c in sorted(claims.items(), key=lambda kv: kv[1].get("createdAt", 0)):
 if first and not (os.environ["USAGE_SHOW_ALL"] == "1" and not alert):
     out = []  # the first run only records what is already there
 if alert:
-    tmp = state_file + ".tmp"
-    json.dump({k: sorted(v) for k, v in S.items()}, open(tmp, "w"))
-    os.replace(tmp, state_file)
+    # Candidate seen set only: the shell installs it once every message was
+    # delivered, so a failed send is retried next run, not marked reported.
+    json.dump({k: sorted(v) for k, v in S.items()}, open(os.environ["USAGE_STATE_NEW"], "w"))
 open(os.environ["USAGE_OUT"], "w").write("\0".join(out))
 EOF
 
-[ -s "$out" ] || { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) usage: nothing new"; exit 0; }
+if [ ! -s "$out" ]; then
+  # Nothing to send (includes a first run recording what is already there):
+  # the candidate seen set can be installed as-is.
+  [ "$alert" = 1 ] && [ -f "$seen_new" ] && mv "$seen_new" "$STATE/usage-seen.json"
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) usage: nothing new"; exit 0
+fi
+failed=0
 while IFS= read -r -d '' m || [ -n "$m" ]; do
   [ -z "$m" ] && continue
   title="${m%%$'\n'*}"; detail=""; [ "$m" != "$title" ] && detail="${m#*$'\n'}"
-  if [ "$alert" = 1 ]; then "$here/charter-alert.sh" usage event "$title" "$detail"; else printf '%s\n%s\n---\n' "$title" "$detail"; fi
+  if [ "$alert" = 1 ]; then "$here/charter-alert.sh" usage event "$title" "$detail" || failed=1; else printf '%s\n%s\n---\n' "$title" "$detail"; fi
 done < "$out"
+if [ "$alert" = 1 ]; then
+  if [ "$failed" = 1 ]; then
+    echo "FAIL: a usage alert reached no channel; seen ids not saved, the next run retries" >&2
+    exit 1
+  fi
+  [ -f "$seen_new" ] && mv "$seen_new" "$STATE/usage-seen.json"
+fi
 exit 0

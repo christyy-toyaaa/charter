@@ -69,9 +69,12 @@ send() { # send <text>; returns 0 when a channel delivered it, or when no channe
 
 if [ "$new" = event ]; then
   log "EVENT: $title | $detail"
+  # Exit with send()'s status: a caller that records the event as reported
+  # (charter-usage-check.sh) must not do so when no channel delivered it.
+  # Log-only mode (no channel configured) still succeeds inside send().
   send "$title${detail:+
 $detail}"
-  exit 0
+  exit $?
 fi
 
 stamp="$STATE/$key.state"
