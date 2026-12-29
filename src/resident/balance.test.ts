@@ -11,7 +11,7 @@ import { ResidentStore } from './store.js';
 
 const DAY1 = Date.UTC(2026, 11, 12, 10);
 const WALLET = '0xf13a3ad8876c742eeb6b02529355fd46e6adec8b';
-const home = (tickPrice: string, intervalSeconds = 3600): OfferLite => ({ offerId: 'o', tickPrice, intervalSeconds, images: [], home: { diskGiB: 10, slots: 6, free: 3, root: true } });
+const home = (tickPrice: string, intervalSeconds = 3600, free = 3): OfferLite => ({ offerId: 'o', tickPrice, intervalSeconds, images: [], home: { diskGiB: 10, slots: 6, free, root: true } });
 
 function setup(opts: { wallet?: string; offers?: OfferLite[] | Error; balance?: bigint | Error; tgDown?: boolean } = {}) {
   let now = DAY1;
@@ -138,6 +138,20 @@ test('balanceTick picks the cheapest home per hour, not per tick', async () => {
 
 test('balanceTick ignores a home offer with no positive interval', async () => {
   const t = setup({ offers: [home('1', 0), home('1', -60)] });
+  await balanceTick(t.deps);
+  assert.equal(t.reads.length, 0);
+  assert.equal(t.sent.length, 0);
+});
+
+test('balanceTick does not price a full home nobody can rent', async () => {
+  const t = setup({ offers: [home('10000', 3600, 0), home('20000')], balance: 710_000n });
+  await balanceTick(t.deps);
+  assert.equal(t.sent.length, 1);
+  assert.match(t.sent[0]!, /35 hours/, 'priced at the rentable 20000 home, not the full 10000 one');
+});
+
+test('balanceTick does nothing when every listed home is full', async () => {
+  const t = setup({ offers: [home('10000', 3600, 0)] });
   await balanceTick(t.deps);
   assert.equal(t.reads.length, 0);
   assert.equal(t.sent.length, 0);

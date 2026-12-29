@@ -38,7 +38,7 @@ export async function balanceTick(deps: BalanceDeps): Promise<void> {
   // A tick price buys one interval, not one hour: rank homes by price per hour
   // (cross-multiplied, so the comparison stays exact in BigInt).
   const homes = offers
-    .filter((o) => o.home && /^\d+$/.test(o.tickPrice) && BigInt(o.tickPrice) > 0n && Number.isSafeInteger(o.intervalSeconds) && o.intervalSeconds > 0)
+    .filter((o) => o.home && o.home.free > 0 && /^\d+$/.test(o.tickPrice) && BigInt(o.tickPrice) > 0n && Number.isSafeInteger(o.intervalSeconds) && o.intervalSeconds > 0)
     .map((o) => ({ price: BigInt(o.tickPrice), interval: BigInt(o.intervalSeconds) }));
   if (!homes.length) return;
   const cheapest = homes.reduce((a, b) => (a.price * b.interval <= b.price * a.interval ? a : b));
