@@ -38,16 +38,19 @@ function world({ forks = [{ did: FORK, owner: account.did }], state = 'open', pu
     if (method === refuse) return Response.json({ error: 'Forbidden' }, { status: 403 });
     return Response.json(answers[method](url));
   };
-  const git = (command) =>
-    ({
+  const gitCalls = [];
+  const git = (command, ...args) => {
+    gitCalls.push([command, ...args]);
+    return {
       branch,
       'rev-parse': HEAD,
       'ls-remote': pushed ? `${pushed}\trefs/heads/${branch}` : '',
       fetch: '',
       'merge-base': BASE,
       diff: files,
-    })[command];
-  return { api: tangled({ fetcher, git, account }), writes, sentPasswordTo };
+    }[command];
+  };
+  return { api: tangled({ fetcher, git, account }), writes, sentPasswordTo, gitCalls };
 }
 
 const refusal = (pattern) => (error) => error instanceof Refused && pattern.test(error.message);
@@ -72,6 +75,8 @@ for (const [name, setup, title, text, pattern] of [
   ['the branch is main', { branch: 'main' }, 'fix: a', body, /branch of your own/],
   ['nothing changed', { files: '' }, 'fix: a', body, /changes nothing/],
   ['a workflow changed', { files: 'src/a.ts\0.github/workflows/ci.yml\0' }, 'fix: a', body, /ci\.yml/],
+  // With --no-renames a workflow moved out of .github/ lists both sides, so the deletion is refused.
+  ['a workflow renamed out of .github/', { files: '.github/workflows/ci.yml\0docs/ci.yml\0' }, 'fix: a', body, /ci\.yml/],
   // git quotes non-ASCII paths in plain --name-only output, hiding the .github/ prefix;
   // -z output is raw and NUL-separated, so this name must still be refused.
   ['a workflow with a non-ASCII name changed', { files: 'src/a.ts\0.github/workflows/ci-\u00e9.yml\0' }, 'fix: a', body, /ci-\u00e9\.yml/],
@@ -138,4 +143,11 @@ test('a password is offered only to an https server of an account that claims th
     ),
     refusal(/no https/),
   );
+});
+
+test('the changed-file list is read with --no-renames, so a rename cannot hide its old path', async () => {
+  const { api, gitCalls } = world();
+  await api.open('fix: a', body);
+  const diff = gitCalls.find(([command]) => command === 'diff');
+  assert.ok(diff.includes('--no-renames'), `diff called as: ${diff.join(' ')}`);
 });

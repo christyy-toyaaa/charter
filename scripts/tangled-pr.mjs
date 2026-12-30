@@ -147,7 +147,9 @@ export function tangled({ fetcher, git, account }) {
     git('fetch', '--quiet', `https://tangled.org/${UPSTREAM}`, `refs/heads/${TARGET}`);
     const base = git('merge-base', 'FETCH_HEAD', head);
     // -z: raw NUL-separated paths; plain --name-only quotes non-ASCII names, hiding a .github/ prefix.
-    const files = git('diff', '--name-only', '-z', base, head).split('\0').filter(Boolean);
+    // --no-renames: a rename is listed by its destination only, so moving a workflow out of
+    // .github/ would hide the deletion there; listing both sides keeps the prefix check honest.
+    const files = git('diff', '--no-renames', '--name-only', '-z', base, head).split('\0').filter(Boolean);
     if (files.length === 0) throw new Refused(`${branch} changes nothing against ${TARGET}`);
     const held = files.filter((file) => file.startsWith('.github/'));
     if (held.length > 0) throw new Refused(`changes under .github/ are not taken through Tangled: ${held.join(', ')}`);
