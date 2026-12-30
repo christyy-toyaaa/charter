@@ -73,8 +73,8 @@ function linkProblem(link: string, ctx: LintCtx): string | undefined {
 function numbersIn(text: string): string[] {
   // an exponent tail is part of the number: without it '1e3' splits into '1' and '3', each separately known (#303)
   // a percent suffix is part of the number too, however it is spaced or spelled: '50%', '50  %',
-  // '50   percent' and '50  per   cent' are all the number '50%', never the bare count 50 (#4512)
-  const pct = '(?:\\s*%|\\s+percent(?![a-z])|\\s+per\\s+cent(?![a-z]))?';
+  // '50   percent', '50  per   cent' and '50 pct.' are all the number '50%', never the bare count 50 (#4512)
+  const pct = '(?:\\s*%|\\s+percent(?![a-z])|\\s+per\\s+cent(?![a-z])|\\s+pct\\.?(?![a-z]))?';
   const re = new RegExp(
     `(?<!\\d)-?\\d{1,3}(?:,\\d{3})+(?!\\d)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?${pct}` +
       `|(?<!\\d)-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?${pct}` +
@@ -82,7 +82,7 @@ function numbersIn(text: string): string[] {
     'gi',
   );
   return (text.match(re) ?? []).map((n) =>
-    n.replace(/,/g, '').replace(/^(-?)\./, '$10.').replace(/\s*(?:%|percent|per\s+cent)$/i, '%'),
+    n.replace(/,/g, '').replace(/^(-?)\./, '$10.').replace(/\s*(?:%|percent|per\s+cent|pct\.?)$/i, '%'),
   );
 }
 
