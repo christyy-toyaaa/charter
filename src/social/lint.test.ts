@@ -51,11 +51,14 @@ test('reads a percent as its own number, not the count before it, however spaced
   rej('50  % of homes are full.', 'number not in the facts: 50%', { facts: sheet });
   rej('50   percent of homes are full.', 'number not in the facts: 50%', { facts: sheet });
   rej('50  per   cent of homes are full.', 'number not in the facts: 50%', { facts: sheet });
+  rej('50 pct. of homes are full.', 'number not in the facts: 50%', { facts: sheet });
+  rej('50 PCT of homes are full.', 'number not in the facts: 50%', { facts: sheet });
   assert.deepEqual(run('50 homes are listed.', { facts: sheet }), []);
   assert.deepEqual(run('50 percentages were counted, 50 homes are listed.', { facts: sheet }), []);
   const sheetPct: FactSheet = { facts: [{ id: 'f', text: '50 % of homes are full.' }], txLinks: [], mentionable: [] };
   assert.deepEqual(run('50% of homes are full.', { facts: sheetPct }), []);
   assert.deepEqual(run('50  percent of homes are full.', { facts: sheetPct }), []);
+  assert.deepEqual(run('50 pct. of homes are full.', { facts: sheetPct }), []);
   rej('50 homes are listed.', 'number not in the facts: 50', { facts: sheetPct });
 });
 
