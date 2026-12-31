@@ -82,6 +82,7 @@ function parse(args: string[], known: string[], bare: string[] = []): { rest: st
     const a = args[i]!;
     if (a.startsWith('--')) {
       const name = a.slice(2);
+      if (flags[name] !== undefined) throw new UsageError(`option ${a} is given twice`);
       if (bare.includes(name)) {
         flags[name] = 'true';
         continue;
