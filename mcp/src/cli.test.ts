@@ -328,7 +328,7 @@ test('exec, put and get pass what was typed, and exec exits 1 when the command f
     assert.equal(r.code, code);
     assert.deepEqual(JSON.parse(r.out), a);
   }
-  for (const argv of [['exec', ID], ['exec', ID, 'ls', '-la'], ['exec', ID, 'ls', 'b'], ['exec', ID, 'x', '--job', 'j'], ['exec', ID, 'x', '--timeout', '1s'], ['put', ID, 'a'], ['get', ID]]) assert.equal((await run(...argv)).code, 2, argv.join(' '));
+  for (const argv of [['exec', ID], ['exec', ID, 'ls', '-la'], ['exec', ID, 'ls', 'b'], ['exec', ID, 'x', '--job', 'j'], ['exec', ID, 'x', '--timeout', '1s'], ['exec', ID, 'x', '--timeout', '241'], ['exec', ID, 'x', '--timeout', '999'], ['put', ID, 'a'], ['get', ID]]) assert.equal((await run(...argv)).code, 2, argv.join(' '));
 });
 
 test('rent-home --charter-key rents with the key kept on this machine', async () => {
