@@ -43,8 +43,8 @@ export function rangeVerdict(q: RangeQuestion): RangeAnswer {
   if (q.mine.length > MAX_RANGES) return { no: 'many' };
   let last = 0n;
   let owned = q.voucher > q.floor ? q.voucher - q.floor : 0n;
-  for (const [i, [a, b]] of q.mine.entries()) {
-    if (a >= b || (i > 0 && a < last)) return { no: 'order' };
+  for (const [a, b] of q.mine) {
+    if (a >= b || a < last) return { no: 'order' };
     last = b;
     owned += kept(a, b, q.floor, q.voucher);
   }

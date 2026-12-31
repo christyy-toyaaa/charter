@@ -41,6 +41,9 @@ test('a late tick, nine ranges and ranges out of order are refused by name', () 
   assert.deepEqual(rangeVerdict(q({ mine: nine })), { no: 'many' });
   assert.deepEqual(rangeVerdict(q({ price: 10_000n, mine: nine.slice(0, MAX_RANGES) })), { take: 5000n + 8n });
   assert.deepEqual(rangeVerdict(q({ mine: [[5n, 5n]] })), { no: 'order' });
+  // A part starting before 0 is out of order too (core's in_order starts last at 0):
+  // it must not count phantom size toward the tick, nor reach a core line as -100.
+  assert.deepEqual(rangeVerdict(q({ price: 10_000n, floor: 0n, voucher: 0n, mine: [[-100n, 0n]] })), { no: 'order' });
   assert.deepEqual(rangeVerdict(q({ mine: [[20n, 30n], [5n, 10n]] })), { no: 'order' });
   assert.deepEqual(rangeVerdict(q({ mine: [[5n, 10n], [9n, 30n]] })), { no: 'order' });
   assert.deepEqual(rangeVerdict(q({ price: 10_000n, mine: [[5n, 10n], [10n, 30n]] })), { take: 5025n }, 'touching is in order');
