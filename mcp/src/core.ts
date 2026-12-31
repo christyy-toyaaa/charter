@@ -667,6 +667,22 @@ function sshMpintOdd(mpint: Buffer): boolean {
   return mpint.length > 0 && (mpint[mpint.length - 1]! & 1) === 1;
 }
 
+/** Whether an uncompressed ECDSA point lies on its curve: y^2 = x^3 - 3x + b (mod p), with x and y below p. */
+function ecdsaPointOnCurve(curve: string, point: Uint8Array): boolean {
+  const params: Record<string, { p: bigint; b: bigint }> = {
+    nistp256: { p: (1n << 256n) - (1n << 224n) + (1n << 192n) + (1n << 96n) - 1n, b: 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn },
+    nistp384: { p: (1n << 384n) - (1n << 128n) - (1n << 96n) + (1n << 32n) - 1n, b: 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aefn },
+    nistp521: { p: (1n << 521n) - 1n, b: 0x0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00n },
+  };
+  const c = params[curve];
+  if (!c) return false;
+  const half = (point.length - 1) / 2;
+  const num = (bytes: Uint8Array) => bytes.reduce((n, byte) => (n << 8n) + BigInt(byte), 0n);
+  const x = num(point.subarray(1, 1 + half));
+  const y = num(point.subarray(1 + half));
+  return x < c.p && y < c.p && (y * y - (x * x * x - 3n * x + c.b)) % c.p === 0n;
+}
+
 function isSshKeyBlob(type: string, b64: string): boolean {
   const raw = Buffer.from(b64, 'base64');
   if (raw.toString('base64') !== b64) return false; // non-canonical base64
@@ -700,7 +716,7 @@ function isSshKeyBlob(type: string, b64: string): boolean {
   const pointField = fields[2];
   if (curveField === undefined || pointField === undefined) return false;
   return fields.length === 3 && curveField.toString('utf8') === ecdsa.curve
-    && pointField.length === ecdsa.point && pointField[0] === 0x04;
+    && pointField.length === ecdsa.point && pointField[0] === 0x04 && ecdsaPointOnCurve(ecdsa.curve, pointField);
 }
 
 /** Whether a line is one real SSH public key: the right shape and a real key blob behind it. */
